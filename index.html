@@ -88,7 +88,7 @@ nav button{width:44px;padding:0;flex:none;font-size:20px;margin-bottom:4px}
 </main>
 <nav><button id="geri" aria-label="Önceki sahne">←</button><svg id="yay" role="slider" tabindex="0" aria-label="Sahne" aria-valuemin="1" aria-valuemax="8" aria-valuenow="1"></svg><button id="ileri" aria-label="Sonraki sahne">→</button></nav>
 <div id="buyuk" role="dialog" aria-label="Tam ekran görsel"><img alt=""><button>Kapat</button></div>
-<audio id="muzik" src="music.mp3" loop preload="metadata" playsinline webkit-playsinline aria-hidden="true"></audio>
+<audio id="muzik" src="music.mp3?v=4" autoplay loop preload="auto" playsinline webkit-playsinline aria-hidden="true"></audio>
 <div id="yuk">Maket kuruluyor<i></i></div>
 <script>console.warn('Scripts "build/three.js" and "build/three.min.js" are deprecated with r150+, and will be removed with r160. Please use ES Modules or alternatives: https://threejs.org/docs/index.html#manual/en/introduction/Installation'),
 /**
@@ -1453,8 +1453,9 @@ const au=document.getElementById('muzik'),btn=document.getElementById('ses');
 if(!au||!btn)return;
 const iOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 if(navigator.audioSession){try{navigator.audioSession.type='playback'}catch(e){}}
-let kullaniciKapatti=false,caliyor=false,bekliyor=true,arkaDurak=false,fadeRaf=0,hedefSes=.68;
-const sahneSes=[.68,.64,.60,.58,.68,.64,.66,.54];
+let kullaniciKapatti=false,caliyor=false,bekliyor=true,arkaDurak=false,fadeRaf=0;
+// MP3 dosyasi zaten -11 dB kisik master edildi; masaustu/Android'de ekstra zarif arka plan seviyesi
+const hedefSes=0.52;
 
 function butonGuncelle(){
   btn.setAttribute('aria-pressed',caliyor?'true':'false');
@@ -1477,16 +1478,14 @@ function gecis(hedef,sure,sonra){
 
 function baslat(yumusak){
   if(kullaniciKapatti)return Promise.resolve(false);
-  const idx=self.SUNUM&&self.SUNUM.n?self.SUNUM.n():0;
-  hedefSes=sahneSes[idx]??.64;
-  if(!iOS)au.volume=yumusak?0.01:hedefSes;
+  if(!iOS)au.volume=yumusak?0.02:hedefSes;
   try{
     const p=au.play();
     if(p&&p.then){
       return p.then(()=>{
         caliyor=true;bekliyor=false;
         butonGuncelle();
-        if(yumusak&&!iOS)gecis(hedefSes,1000);
+        if(yumusak&&!iOS)gecis(hedefSes,900);
         return true;
       }).catch(()=>{
         caliyor=false;bekliyor=true;
@@ -1496,7 +1495,7 @@ function baslat(yumusak){
     }
     caliyor=true;bekliyor=false;
     butonGuncelle();
-    if(yumusak&&!iOS)gecis(hedefSes,1000);
+    if(yumusak&&!iOS)gecis(hedefSes,900);
     return Promise.resolve(true);
   }catch(e){
     caliyor=false;bekliyor=true;
@@ -1510,7 +1509,7 @@ function durdur(kalici){
   caliyor=false;bekliyor=false;
   butonGuncelle();
   if(iOS){au.pause();return}
-  gecis(0,300,()=>{if(!caliyor)au.pause()});
+  gecis(0,260,()=>{if(!caliyor)au.pause()});
 }
 
 btn.addEventListener('click',e=>{
@@ -1519,7 +1518,7 @@ btn.addEventListener('click',e=>{
   else{kullaniciKapatti=false;baslat(true)}
 });
 
-const olaylar=['touchend','click','pointerdown','keydown'];
+const olaylar=['touchstart','touchend','pointerdown','click','wheel','keydown'];
 function temizle(){olaylar.forEach(ev=>removeEventListener(ev,ilkDokunus,true))}
 function ilkDokunus(e){
   if(e.target&&e.target.closest&&e.target.closest('#ses'))return;
@@ -1528,19 +1527,13 @@ function ilkDokunus(e){
 }
 olaylar.forEach(ev=>addEventListener(ev,ilkDokunus,{capture:true,passive:true}));
 
-// Masaüstünde izin varsa otomatik başlat; iOS'ta ilk dokunuşu bekle
-if(!iOS){baslat(true).then(ok=>{if(ok)temizle()})}
+// Sayfa açılır açılmaz (ve yüklendiğinde tekrar) otomatik başlatmayı dene
+baslat(true).then(ok=>{if(ok)temizle()});
+addEventListener('load',()=>{if(!caliyor&&!kullaniciKapatti)baslat(true).then(ok=>{if(ok)temizle()})},{once:true});
 
-let sonSahne=-1;
-setInterval(()=>{
-  if(!caliyor||iOS||!self.SUNUM||!self.SUNUM.n)return;
-  const idx=self.SUNUM.n();
-  if(idx!==sonSahne){
-    sonSahne=idx;
-    hedefSes=sahneSes[idx]??.64;
-    gecis(hedefSes,900);
-  }
-},500);
+// Çalma durumu harici olarak değişirse butonu senkron tut
+au.addEventListener('playing',()=>{caliyor=true;bekliyor=false;temizle();butonGuncelle()});
+au.addEventListener('pause',()=>{if(!arkaDurak){caliyor=false;butonGuncelle()}});
 
 addEventListener('keydown',e=>{
   if(e.key==='m'||e.key==='M'){
